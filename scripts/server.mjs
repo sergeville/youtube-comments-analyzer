@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { loadDotEnv, resolveConfig, cypher, cypherRows } from "./neo4j-lib.mjs";
 import { normalizeGraph, NODE_STYLES } from "./graph-view.mjs";
 import { isChannelUrl, CHANNEL_ID } from "./channel-tool.mjs";
+import { runNeo4jSync } from "./neo4j-sync.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -915,6 +916,36 @@ async function handleConcepts(req, res) {
   }
 }
 
+// Bulk reconcile Neo4j with the extraction artifacts on disk — re-import every video whose
+// comments/mindmap are missing from or behind the graph (the one-click version of the manual
+// repair after Neo4j has been down). Never deletes; a graph copy ahead of disk is left as-is.
+async function handleSync(req, res) {
+  if (busy) {
+    return sendJson(res, 409, { ok: false, error: "Another job is already running. Try again shortly." });
+  }
+  if (!hasNeo4jConfig()) {
+    return sendJson(res, 400, { ok: false, error: "Set NEO4J_USER and NEO4J_PASSWORD to sync Neo4j." });
+  }
+  res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "connection": "keep-alive" });
+  const send = (event) => res.write(`data: ${JSON.stringify(event)}\n\n`);
+  busy = true;
+  try {
+    send({ stage: "start" });
+    const result = await runNeo4jSync(resolveConfig({}), {
+      write: true,
+      onPlan: (summary) => send({ stage: "sync-plan", summary }),
+      onProgress: (progress) => send({ stage: "sync-progress", ...progress }),
+    });
+    send({ stage: "complete", sync: result });
+    res.end();
+  } catch (error) {
+    send({ stage: "error", error: error.message });
+    res.end();
+  } finally {
+    busy = false;
+  }
+}
+
 async function handleAdd(req, res) {
   if (busy) {
     return sendJson(res, 409, { ok: false, error: "Another extraction is already running. Try again shortly." });
@@ -1375,6 +1406,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && route === "/api/document") return void handleDocument(req, res);
     if (req.method === "POST" && route === "/api/mindmap") return void handleMindmap(req, res);
     if (req.method === "POST" && route === "/api/concepts") return void handleConcepts(req, res);
+    if (req.method === "POST" && route === "/api/sync") return void handleSync(req, res);
     if (req.method === "POST" && route === "/api/remove") return void handleRemove(req, res);
 
     const channelApi = route.match(/^\/api\/channel\/([^/]+)$/);
@@ -1760,7 +1792,8 @@ ${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links
   </section>
 
   <section>
-    <h2>Videos (<span id="count">0</span>)</h2>
+    <h2>Videos (<span id="count">0</span>) <button type="button" id="syncBtn" class="linkbtn" title="Re-import any videos missing from or behind Neo4j (never deletes)">Sync Neo4j</button></h2>
+    <div id="syncStatus" class="status muted" hidden></div>
     <table>
       <thead>
         <tr><th>Title</th><th>Video</th><th class="num">Comments</th><th>Profile</th><th>Neo4j</th><th>Pages</th><th></th></tr>
@@ -2033,7 +2066,7 @@ ${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links
   }
 
   // Consume an SSE stream, driving the stepper; resolves with the final complete/error event.
-  async function consumeStream(res) {
+  async function consumeStream(res, onEvent) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "", finalEvent = null;
@@ -2049,12 +2082,67 @@ ${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links
         if (!dataLine) continue;
         let evt;
         try { evt = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
-        handleEvent(evt);
+        (onEvent || handleEvent)(evt);
         if (evt.stage === "complete" || evt.stage === "error") finalEvent = evt;
       }
     }
     return finalEvent;
   }
+
+  const syncBtn = document.querySelector("#syncBtn");
+  const syncStatus = document.querySelector("#syncStatus");
+  function syncSummaryText(s) {
+    if (!s) return "Sync complete.";
+    const bits = [];
+    if (s.toRepair) bits.push(s.toRepair + " repaired");
+    bits.push(s.inSync + " already in sync");
+    if (s.ahead) bits.push(s.ahead + " ahead of disk (left as-is)");
+    if (s.unreadable) bits.push(s.unreadable + " unreadable");
+    return "Neo4j sync: " + bits.join(", ") + ".";
+  }
+  async function runSync() {
+    if (syncBtn) syncBtn.disabled = true;
+    syncStatus.hidden = false;
+    syncStatus.className = "status muted";
+    syncStatus.textContent = "Checking Neo4j against local videos…";
+    try {
+      const res = await fetch("/api/sync", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-yca-token": POST_TOKEN },
+        body: "{}",
+      });
+      const contentType = res.headers.get("content-type") || "";
+      if (!contentType.includes("text/event-stream")) {
+        const data = await res.json().catch(() => ({ error: "HTTP " + res.status }));
+        throw new Error(data.error || "unknown error");
+      }
+      const finalEvent = await consumeStream(res, (evt) => {
+        if (evt.stage === "sync-plan") {
+          syncStatus.textContent = evt.summary.toRepair
+            ? "Repairing " + evt.summary.toRepair + " video(s)…"
+            : "Everything already in sync — nothing to import.";
+        } else if (evt.stage === "sync-progress" && evt.status === "running") {
+          syncStatus.textContent = "Importing " + evt.videoId + "…";
+        }
+      });
+      if (finalEvent && finalEvent.stage === "complete") {
+        const s = finalEvent.sync || {};
+        const failed = (s.failures || []).length;
+        syncStatus.className = failed ? "status err" : "status ok";
+        syncStatus.textContent = syncSummaryText(s) + (failed ? " " + failed + " import(s) failed." : "");
+        await loadVideos();
+      } else {
+        syncStatus.className = "status err";
+        syncStatus.textContent = "Failed: " + ((finalEvent && finalEvent.error) || "sync did not complete");
+      }
+    } catch (err) {
+      syncStatus.className = "status err";
+      syncStatus.textContent = "Failed: " + err.message;
+    } finally {
+      if (syncBtn) syncBtn.disabled = false;
+    }
+  }
+  if (syncBtn) syncBtn.addEventListener("click", runSync);
 
   async function postStream(endpoint, payload) {
     const res = await fetch(endpoint, {
