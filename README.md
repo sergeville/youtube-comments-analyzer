@@ -7,6 +7,7 @@ YouTube Comments Analyzer is a local-first tool that extracts and classifies You
 - `scripts/youtube-comments-tool.mjs`: validates a YouTube URL, runs `yt-dlp`, normalizes comments, classifies them, and generates JSON plus HTML.
 - `scripts/neo4j-import-youtube-comments.mjs`: imports a generated comments JSON file into Neo4j using the HTTP transaction API.
 - `scripts/neo4j-verify-youtube-comments.mjs`: verifies Neo4j graph counts after import.
+- `scripts/neo4j-sync.mjs`: reconciles the graph with `output/`, re-importing any video whose comments or mind map are missing from or behind Neo4j.
 - `output/`: generated files. Only the small curated sample fixtures are intended to be tracked; new extraction output is ignored by default.
 
 ## Requirements
@@ -152,6 +153,14 @@ npm run neo4j:verify
 find output -maxdepth 1 -name '*.comments.json'
 ```
 
+If videos exist under `output/` but are missing from Neo4j (for example after the
+database was down during an import), reconcile them without re-downloading:
+
+```bash
+npm run neo4j:sync         # preview what would be re-imported
+npm run neo4j:sync:write   # apply
+```
+
 A healthy Neo4j container usually does not need a rebuild. Rebuild/restart Docker only
 for database infrastructure problems; restart `npm run serve` when changing dashboard
 code or environment settings.
@@ -265,6 +274,31 @@ To stop the local database:
 ```bash
 npm run neo4j:down
 ```
+
+## Sync Neo4j With Disk
+
+Reconcile the graph with the extraction artifacts in `output/`. For every video that has
+a `<id>.comments.json` and/or `<id>.document-graph.json`, this re-imports anything missing
+from or behind Neo4j — useful after the database has been down while videos were still
+being added, or after any partial import.
+
+Preview what would change (read-only, touches nothing):
+
+```bash
+npm run neo4j:sync
+```
+
+Apply the imports:
+
+```bash
+npm run neo4j:sync:write
+```
+
+The dashboard exposes the same action as a **Sync Neo4j** button in the Videos header.
+
+This never deletes. A video whose graph copy is *ahead* of disk (more comments in Neo4j
+than in the local file) is reported as `ahead` and left untouched, so re-syncing cannot
+lose data.
 
 ## Graph Model
 
