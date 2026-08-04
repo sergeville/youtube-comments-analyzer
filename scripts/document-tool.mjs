@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { findCaptionFile, parseJson3, groupParagraphs, formatTimestamp } from "./transcript-tool.mjs";
 import { ytdlpAuthArgs } from "./ytdlp-auth.mjs";
+import { subtitleLangs } from "./subtitle-langs.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -56,17 +57,43 @@ function ensureToolInstalled(name) {
 }
 
 // Fetch captions + info (only when not already on disk from a prior transcript run).
+function fetchCaptions({ canonicalUrl, videoId, outDir, langs }) {
+  return spawnSync("yt-dlp", [
+    "--skip-download", "--write-subs", "--write-auto-subs",
+    "--sub-langs", langs, "--sub-format", "json3",
+    "--write-info-json", ...ytdlpAuthArgs(), "--paths", outDir, "-o", `${videoId}.%(ext)s`, canonicalUrl,
+  ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
 function ensureCaptions({ canonicalUrl, videoId, outDir }) {
   const haveCaption = Boolean(findCaptionFile(outDir, videoId));
   const haveInfo = fs.existsSync(path.join(outDir, `${videoId}.info.json`));
   if (haveCaption && haveInfo) return;
   fs.mkdirSync(outDir, { recursive: true });
-  const result = spawnSync("yt-dlp", [
-    "--skip-download", "--write-subs", "--write-auto-subs",
-    "--sub-langs", "en.*,en,en-orig", "--sub-format", "json3",
-    "--write-info-json", ...ytdlpAuthArgs(), "--paths", outDir, "-o", `${videoId}.%(ext)s`, canonicalUrl,
-  ], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+  // Prefer the video's own language when a previous run already left info.json
+  // behind. On a truly cold run the language is unknown, so this is the English
+  // default and the retry below covers it.
+  const known = readVideoInfo(outDir, videoId);
+  const first = subtitleLangs({ language: known.language, env: process.env });
+  let result = fetchCaptions({ canonicalUrl, videoId, outDir, langs: first });
+
+  // yt-dlp writes info.json even when the requested caption language is absent,
+  // so a second pass can now ask for the language the video is actually in.
+  if (!findCaptionFile(outDir, videoId)) {
+    const discovered = subtitleLangs({ language: readVideoInfo(outDir, videoId).language, env: process.env });
+    if (discovered !== first) {
+      result = fetchCaptions({ canonicalUrl, videoId, outDir, langs: discovered });
+    }
+  }
+
+  // Success is "we have captions", not "yt-dlp exited 0". A non-zero exit while
+  // the caption file is on disk means a later language in the list failed — a
+  // rate-limited fallback, typically — which must not fail a build whose
+  // captions already downloaded. Only report the error if we truly have nothing.
+  if (findCaptionFile(outDir, videoId)) return;
   if (result.status !== 0) throw new Error(`yt-dlp failed.\n${result.stderr || result.stdout}`);
+  throw new Error(`yt-dlp produced no captions for ${videoId}. The video may have none available.`);
 }
 
 function readVideoInfo(outDir, videoId) {

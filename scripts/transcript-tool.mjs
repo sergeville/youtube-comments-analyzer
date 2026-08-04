@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import { ytdlpAuthArgs } from "./ytdlp-auth.mjs";
+import { subtitleLangs } from "./subtitle-langs.mjs";
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_DIR = path.resolve(SCRIPT_DIR, "..");
@@ -63,14 +64,21 @@ function ensureToolInstalled(name) {
   if (result.status !== 0) throw new Error(`${name} is not installed or not on PATH.`);
 }
 
-// Fetch English captions (manual first, then auto) + info json for the title.
+// Fetch captions (manual first, then auto) + info json for the title.
+// Language preference comes from the video itself when a previous run left an
+// info.json behind; otherwise it falls back to English. See subtitle-langs.mjs.
 function runYtDlpSubs({ canonicalUrl, videoId, outDir }) {
   fs.mkdirSync(outDir, { recursive: true });
+  let langHint = null;
+  try {
+    const infoPath = path.join(outDir, `${videoId}.info.json`);
+    if (fs.existsSync(infoPath)) langHint = JSON.parse(fs.readFileSync(infoPath, "utf8")).language ?? null;
+  } catch { langHint = null; }
   const result = spawnSync("yt-dlp", [
     "--skip-download",
     "--write-subs",
     "--write-auto-subs",
-    "--sub-langs", "en.*,en,en-orig",
+    "--sub-langs", subtitleLangs({ language: langHint, env: process.env }),
     "--sub-format", "json3",
     "--write-info-json",
     ...ytdlpAuthArgs(),

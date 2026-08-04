@@ -467,6 +467,146 @@ const AI_TOOLS_PROFILE = {
   ],
 };
 
+// French-language immigration-to-Quebec discussion.
+//
+// Two things make this profile different from the others, and both are load-bearing:
+//
+// 1. The corpus is French, and commenters type it inconsistently — "québec" and
+//    "quebec", "réalité" and "realite", "régions" and "regions" all appear in the
+//    same thread. Every accented term is matched as a `[ée]`-style class.
+// 2. `\b` in JavaScript is ASCII-only, so `/\bécole\b/` does NOT match " école ":
+//    there is no word boundary between a space and "é", because "é" is not a `\w`
+//    character. Accented terms here are therefore matched WITHOUT a leading `\b`.
+//
+// Category order matters: classifyComment returns on the FIRST pattern that hits,
+// so the specific, informative categories are listed before the generic ones. A
+// comment like "Bonjour, très belle vidéo 😊 Le seul point que je voudrais
+// nuancer..." is a nuance, not praise, and only ordering gets that right.
+const QUEBEC_IMMIGRATION_PROFILE = {
+  name: "quebec-immigration",
+  signals: [
+    /immigr|nouvel arrivant|nouveaux arrivants/,
+    /qu[ée]bec|qu[ée]b[ée]cois/,
+    /montr[ée]al/,
+    /pvt\b|r[ée]sidence permanente|permis de travail|csq\b|visa/,
+    /garderie|cpe\b|[ée]cole|maternelle|scolaire/,
+    /ramq|assurance maladie|p[ée]diatre|m[ée]decin de famille/,
+    /neige|hiver|froid|d[ée]neig/,
+  ],
+  categories: [
+    {
+      // First on purpose. A report about immigration should surface a racism
+      // account above every other theme it also happens to mention, and these
+      // comments do mention others — the one that prompted this category also
+      // talks about blizzards and would otherwise land under "Winter".
+      category: "Racism or discrimination",
+      intent: "objection",
+      sentiment: "concerned",
+      priority: "high",
+      reasons: ["viewer reports racism, hostility, or discrimination"],
+      pattern:
+        /racisme|raciste|discriminat|x[ée]nophob|m[ée]chancet[ée]|[ée]go[ïi]sme|mal accueilli|rejet[ée]/,
+    },
+    {
+      category: "Montreal is not all of Quebec",
+      intent: "objection",
+      sentiment: "concerned",
+      priority: "high",
+      reasons: ["viewer argues the video generalises Montreal to the whole province"],
+      pattern:
+        /nuanc|reste du qu[ée]bec|les r[ée]gions|en r[ée]gion|hors montr[ée]al|r[ée]alit[ée] (?:surtout )?montr[ée]al|montr[ée]alaise|selon ma vision|g[ée]n[ée]ralis|pas (?:une|la) r[ée]alit[ée]|diff[ée]rent du reste|^correction|pas pour tous|r[ée]aliste pour toi/,
+    },
+    {
+      category: "Healthcare access",
+      intent: "concern",
+      sentiment: "concerned",
+      priority: "high",
+      reasons: ["family doctor, pediatrician, RAMQ, ER, or health system access"],
+      pattern:
+        /p[ée]diatre|m[ée]decin|ramq|assurance maladie|syst[èe]me de sant[ée]|h[ôo]pital|urgences|clinique|carte soleil/,
+    },
+    {
+      category: "School, daycare, or child rules",
+      intent: "process",
+      sentiment: "neutral",
+      priority: "high",
+      reasons: ["school placement, daycare, bussing, or age-cutoff rules for children"],
+      pattern:
+        /[ée]cole|garderie|cpe\b|maternelle|scolaire|autobus jaune|commission scolaire|\benfants?\b[^.!?]{0,40}\bans\b|francisation/,
+    },
+    {
+      category: "Cost of living or disillusionment",
+      intent: "reaction",
+      sentiment: "concerned",
+      priority: "high",
+      reasons: ["prices, rent, taxes, wages, or the gap between the dream and reality"],
+      pattern:
+        /co[ûu]t de la vie|[ée]picerie|loyer|\d+\s?\$|trop cher|c.est cher|imp[ôo]ts|taxes|inflation|vie d.esclave|r[êe]ve canadien|salaire/,
+    },
+    {
+      category: "Immigration, work, or admin process",
+      intent: "process",
+      sentiment: "neutral",
+      priority: "medium",
+      reasons: ["visas, permits, paperwork, employment, or how pay and hiring work"],
+      pattern:
+        /immigr|pvt\b|r[ée]sidence permanente|permis|visa|csq\b|dossier|paperasse|emploi|embauch|compagnie|pay[ée]e?\b|aux? (?:deux )?semaines?/,
+    },
+    {
+      category: "Social integration or making friends",
+      intent: "experience",
+      sentiment: "concerned",
+      priority: "medium",
+      reasons: ["difficulty building friendships or integrating with locals"],
+      pattern:
+        /\bamis?\b|ami[ée]s|int[ée]gr|se faire des amis|solitude|contact (?:plus )?suivi|en gang|distant|froid avec les gens/,
+    },
+    {
+      category: "Winter, weather, or seasons",
+      intent: "experience",
+      sentiment: "neutral",
+      priority: "medium",
+      reasons: ["snow, cold, winter conditions, or seasonal life"],
+      pattern: /neige|hiver|d[ée]neig|verglas|temp[êe]te|grand froid|-\s?\d+\s?(?:°|degr)/,
+    },
+    {
+      category: "Arrival or lived-experience testimony",
+      intent: "experience",
+      sentiment: "neutral",
+      priority: "medium",
+      reasons: ["viewer recounts their own arrival, years here, or where they settled"],
+      pattern:
+        /suis arriv[ée]|on est arriv|je suis venu|[çc]a fait \d+\s?ans|depuis \d+\s?ans|j.habite|je vis (?:au|[àa])|originaire de|d[ée]m[ée]nag/,
+    },
+    {
+      category: "Question or help request",
+      intent: "question",
+      sentiment: "neutral",
+      priority: "high",
+      reasons: ["explicit question to the creator or the audience"],
+      pattern: /\?|est-ce que|quelqu.un sait|besoin d.aide|pouvez-vous|peux-tu|pourquoi /,
+    },
+    {
+      category: "Praise or thanks",
+      intent: "praise",
+      sentiment: "positive",
+      priority: "low",
+      reasons: ["thanks, compliment, or encouragement"],
+      pattern:
+        /merci|bravo|super|g[ée]nial|magnifique|excellent|f[ée]licitation|belle (?:vid[ée]o|pr[ée]sentation)|bonne (?:vid[ée]o|pr[ée]sentation|mise en situation)|good job|j.ai aim[ée]|j.aime|int[ée]ressant|\bwow\b|top\b|continue/,
+    },
+    {
+      category: "Greeting or reaction only",
+      intent: "reaction",
+      sentiment: "positive",
+      priority: "low",
+      reasons: ["greeting, emoji, or reaction carrying no substantive content"],
+      // No letters at all (emoji/punctuation only), or opens with a bare greeting.
+      pattern: /^[^a-zà-ÿ0-9]*$|^\s*(?:coucou|salut|bonjour|allo|hello|hi)\b|avec plaisir|^\s*idem\b|\bmesi\b|\bpareil\b/,
+    },
+  ],
+};
+
 const GENERIC_PROFILE = {
   name: "generic",
   signals: [],
@@ -514,7 +654,14 @@ const GENERIC_PROFILE = {
   ],
 };
 
+// Order is the tie-breaker in detectClassificationProfile: equal scores resolve
+// to the earlier entry. quebec-immigration is first because its signals are
+// French and domain-specific, so it cannot win on an English-language video —
+// whereas the broader English profiles CAN win here by accident. That is exactly
+// what happened before it existed: homestead-build matched this French video on
+// the bare word "canada" and labelled 84 of its comments "General comment".
 const CLASSIFICATION_PROFILES = [
+  QUEBEC_IMMIGRATION_PROFILE,
   HOMESTEAD_BUILD_PROFILE,
   MUNICIPAL_PROFILE,
   AI_TOOLS_PROFILE,
