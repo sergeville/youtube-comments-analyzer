@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Local dashboard for the YouTube Comments Analyzer.
+// Local dashboard for the YouTube Comments and Documentations.
 // Lists every analyzed video (scanned from output/*.comments.json) and provides an
 // "Add a video" form that runs the extraction pipeline and, when Neo4j credentials are
 // present, imports the result. Loopback-only by design — this is a local dev tool, not a
@@ -1266,7 +1266,7 @@ export function renderGraph3dPage() {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>3D Graph — YouTube Comments Analyzer</title>
+<title>3D Graph — YouTube Comments and Documentations</title>
 <script src="https://unpkg.com/3d-force-graph@1.73.4/dist/3d-force-graph.min.js"></script>
 <style>
   html,body { margin:0; height:100%; background:#05070d; color:#e2e8f0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
@@ -1446,7 +1446,7 @@ function renderChannelPage(channelId) {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>YouTuber — YouTube Comments Analyzer</title>
+<title>YouTuber — YouTube Comments and Documentations</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -1696,7 +1696,7 @@ export function renderIndexPage() {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>YouTube Comments Analyzer</title>
+<title>YouTube Comments and Documentations</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -1766,9 +1766,9 @@ export function renderIndexPage() {
 </style>
 </head>
 <body>
-${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links: [{ key: "graph3d", label: "3D Graph", href: "/graph/3d" }] })}
+${renderTopNav({ title: "YouTube Comments and Documentations", current: "dashboard", links: [{ key: "graph3d", label: "3D Graph", href: "/graph/3d" }] })}
 <main>
-  <h1>YouTube Comments Analyzer</h1>
+  <h1>YouTube Comments and Documentations</h1>
   <p class="sub">Local dashboard &middot; loopback only. Add a video to extract, classify, build its report, and load it into Neo4j.</p>
 
   <section>
@@ -1802,7 +1802,7 @@ ${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links
     </table>
   </section>
   <footer class="site-foot">
-    <span>YouTube Comments Analyzer</span>
+    <span>YouTube Comments and Documentations</span>
     <span class="dot">·</span>
     <span>Each video links to its Report, Transcript, and illustrated Document — and back here.</span>
   </footer>
@@ -2318,7 +2318,7 @@ ${renderTopNav({ title: "YouTube Comments Analyzer", current: "dashboard", links
 if (import.meta.url === `file://${process.argv[1]}`) {
   loadDotEnv(PROJECT_DIR);
   server.listen(PORT, HOST, () => {
-    console.log(`YouTube Comments Analyzer dashboard: http://${HOST}:${PORT}`);
+    console.log(`YouTube Comments and Documentations dashboard: http://${HOST}:${PORT}`);
     if (!process.env.NEO4J_USER || !process.env.NEO4J_PASSWORD) {
       console.log("Note: NEO4J_USER / NEO4J_PASSWORD not set — videos will be extracted but not imported to Neo4j.");
     }
