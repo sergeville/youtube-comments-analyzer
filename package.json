@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Extract, classify, visualize, and import YouTube comments into Neo4j.",
   "scripts": {
+    "start": "./start-yt.sh",
     "extract": "node scripts/youtube-comments-tool.mjs",
     "transcript": "node scripts/transcript-tool.mjs",
     "document": "node scripts/document-tool.mjs",

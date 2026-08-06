@@ -24,7 +24,8 @@ YouTube Comments Analyzer (YCA) is a standalone, local-first application for ext
 npm install
 npm run check
 npm test
-npm run serve
+./start-yt.sh            # preflight + Neo4j + dashboard (npm run serve = bare server)
+./start-yt.sh --status   # what is and isn't up, changes nothing
 npm run context:dry
 npm run context:write
 npm run neo4j:verify

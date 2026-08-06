@@ -2,6 +2,39 @@
 
 YouTube Comments Analyzer is a local-first tool that extracts and classifies YouTube comments, builds transcript documents, optionally creates Ollama-powered mind maps, and imports structured comments and contextual relationships into Neo4j.
 
+## How To Start
+
+```bash
+./start-yt.sh
+```
+
+Then open [http://127.0.0.1:4478](http://127.0.0.1:4478) (the script opens it for you).
+
+`start-yt.sh` runs from any directory and does the whole startup for you: it checks
+Node, `.env`, `yt-dlp`, `deno` and Ollama, brings the Neo4j container up and waits
+until it answers, then serves the dashboard. If an instance is already healthy on
+the port it says so and reuses it instead of fighting for the port; if something
+else holds the port it names the process rather than killing it blindly.
+
+| Command | What it does |
+| --- | --- |
+| `./start-yt.sh` | Start in the foreground and open the browser. `Ctrl-C` stops it. |
+| `./start-yt.sh --bg` | Start detached; logs go to `logs/yca.log`, pid to `logs/yca.pid`. |
+| `./start-yt.sh --status` | Report what is and isn't up. Starts nothing. |
+| `./start-yt.sh --stop` | Stop the running dashboard. |
+| `./start-yt.sh --restart` | Stop whatever holds the port, then start fresh. |
+| `./start-yt.sh --port 4479` | Use another port. |
+| `./start-yt.sh --no-open` | Don't open a browser. |
+| `./start-yt.sh --no-neo4j` | Skip the Neo4j check (graph pages will fail). |
+| `./start-yt.sh --help` | Full option list. |
+
+`npm start` is the same thing. Failed checks that only break one feature (missing
+`yt-dlp`, Ollama down) print as warnings and the dashboard still starts; a missing
+`.env` or a Node older than 18 stops the run with the exact command to fix it.
+
+First time on this machine? Work through [Installation Procedure](#installation-procedure)
+below first — `start-yt.sh` will tell you what's missing, but it won't install it.
+
 ## What Is Included
 
 - `scripts/youtube-comments-tool.mjs`: validates a YouTube URL, runs `yt-dlp`, normalizes comments, classifies them, and generates JSON plus HTML.
@@ -114,17 +147,21 @@ npm run dry-run:neo4j
 Start the local dashboard in a separate terminal:
 
 ```bash
-npm run serve
+./start-yt.sh
 ```
 
-Open [http://127.0.0.1:4478](http://127.0.0.1:4478). Keep the dashboard terminal open while using the site. The dashboard binds to loopback only.
+This is the same command as [How To Start](#how-to-start) above; it also runs step 3
+for you, so a cold machine needs only this one command. `npm run serve` still works if
+you want the bare server with no preflight and no Neo4j handling.
+
+Open [http://127.0.0.1:4478](http://127.0.0.1:4478). Keep the dashboard terminal open while using the site, or use `./start-yt.sh --bg` to detach. The dashboard binds to loopback only.
 
 The included sample data is available immediately. When Neo4j credentials are configured
 and the graph is reachable, the dashboard also reads channel/video inventory from Neo4j.
 That means the home page can show graph-only videos even when no local
 `output/<videoId>.comments.json` report exists for them yet.
 
-To stop the dashboard, press `Ctrl-C`. Stop Neo4j when finished:
+To stop the dashboard, press `Ctrl-C` (or `./start-yt.sh --stop` if you started it with `--bg`). Stop Neo4j when finished:
 
 ```bash
 npm run neo4j:down
@@ -193,7 +230,7 @@ This requires Ollama to be running and the configured model to be pulled.
 
 - **`yt-dlp: command not found`**: install it with `brew install yt-dlp`, then open a new terminal or verify that Homebrew is on your `PATH`.
 - **Neo4j authentication fails after changing `.env`**: the Docker volume keeps the password from its first initialization. Do not delete the volume if it contains data. For a disposable local database only, use `docker compose down -v` and run `npm run neo4j:up` again.
-- **Port `4478` is already in use**: stop the existing analyzer process or start this process with another explicit port, for example `PORT=4479 npm run serve`.
+- **Port `4478` is already in use**: run `./start-yt.sh --status` to see whether the holder is this dashboard or another process. Reuse it, take the port with `./start-yt.sh --restart`, or move aside with `./start-yt.sh --port 4479`.
 - **Ollama is unreachable**: confirm `ollama serve` is running, then check that `OLLAMA_URL` and `YCA_OLLAMA_MODEL` point to the running local model.
 - **A fresh extraction fails**: confirm the URL is a public YouTube video and that the machine has network access. Existing JSON can still regenerate reports with `--from-json` without downloading again.
 
