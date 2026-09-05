@@ -11,6 +11,12 @@ services:
       - "127.0.0.1:7687:7687"
     environment:
       NEO4J_AUTH: "neo4j/${NEO4J_PASSWORD}"
+    # Opt out of Synapse's ai-supervisor auto-heal. That watchdog restarts any
+    # container whose restart policy is always/unless-stopped, so without this
+    # label a deliberate `docker compose stop` here is undone within ~30s. This
+    # is a dev tool that is meant to be stopped when not importing.
+    labels:
+      org.synapse.supervisor: ignore
     volumes:
       - neo4j-data:/data
       - neo4j-logs:/logs
